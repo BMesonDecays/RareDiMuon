@@ -10,8 +10,8 @@ xgboost_models_( iConfig.getParameter<vector<string>>( "xgboost_models" ) ),
 xgboost_variable_names_( iConfig.getParameter<vector<string>>( "xgboost_variable_names" ) )
 {
     for (auto model: xgboost_models_)
-      softMuonMva_.push_back(XGBooster(edm::FileInPath("BsToMuMuGammaAnalysis/run3mvaid/data/" + model + ".model").fullPath(),
-				       edm::FileInPath("BsToMuMuGammaAnalysis/run3mvaid/data/" + model + ".features").fullPath()));
+      softMuonMva_.push_back(XGBooster(edm::FileInPath("RareDiMuon/run3mvaid/data/" + model + ".model").fullPath(),
+				       edm::FileInPath("RareDiMuon/run3mvaid/data/" + model + ".features").fullPath()));
 }
 
 void MuonMVAID::fillSoftMva(pat::Muon& mu_cand){

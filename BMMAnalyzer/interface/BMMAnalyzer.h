@@ -55,13 +55,13 @@
 #include "DataFormats/PatCandidates/interface/IsolatedTrack.h"
 #include "TLorentzVector.h"
 #include "DataFormats/HepMCCandidate/interface/GenParticle.h"
-#include "RareDiMuon/RadiativeAnalysis/interface/BMMRootTree.h"
+#include "RareDiMuon/BMMAnalyzer/interface/BMMRootTree.h"
 #include "DataFormats/PatCandidates/interface/Photon.h"
 #include "FWCore/Framework/interface/ConsumesCollector.h"
 #include "DataFormats/PatCandidates/interface/TriggerObjectStandAlone.h"
 #include "DataFormats/PatCandidates/interface/PackedTriggerPrescales.h"
 #include <TLorentzVector.h>
-#include "RareDiMuonAnalysis/run3mvaid/interface/MuonMVAID.h"
+#include "RareDiMuon/run3mvaid/interface/MuonMVAID.h"
 #include "FWCore/Common/interface/TriggerNames.h"
 #include "DataFormats/HLTReco/interface/TriggerEvent.h"
 #include "DataFormats/HLTReco/interface/TriggerObject.h"
@@ -96,7 +96,7 @@ private:
   bool MCmatching(const reco::Candidate & particle,  edm::Handle<edm::View<reco::GenParticle>>& genParticles,
                   int &particlemcId, int &particlemomId, int &particlegmomId,
                   int condMom, int condGMom);
-  bool MCmatchingBsMuMu(const reco::Candidate & muParticle, edm::Handle<edm::View<reco::GenParticle>>& genParticles,
+  bool MCmatchingB0MuMu(const reco::Candidate & muParticle, edm::Handle<edm::View<reco::GenParticle>>& genParticles,
                         int &particlemcId, int &particlemomId,
                         int condMom);
   bool MCmatchingJpsi(const reco::Candidate& particle,  edm::Handle<edm::View<reco::GenParticle>>& genParticles, int &particlemcId, int &particlemomId,	int condMom);
@@ -125,7 +125,7 @@ private:
   bool isMCstudy_;
   bool isMINIAOD_;
   std::string outputFile_; // output file
-  RadiativeRootTree *bmmgRootTree_;
+  BMMRootTree *bmmRootTree_;
   MuonMVAID* muonMVAIDProducer_;
 
   edm::ParameterSet theConfig_;
@@ -135,21 +135,13 @@ private:
   edm::InputTag genParticlesLabel;
   edm::EDGetTokenT<edm::View<reco::GenParticle>> genParticlesTok;
   edm::InputTag MuonTag;
-  edm::EDGetTokenT<std::vector<reco::Muon>> MuonTagTok;
+  edm::EDGetTokenT<std::vector<pat::Muon>> MuonTagTok;
   edm::InputTag JetTag;
-  edm::EDGetTokenT<edm::View<pat::Jet>> JetTagTok;
-  edm::InputTag PhotonTag;
-  edm::EDGetTokenT<std::vector<reco::Photon>> PhotonTagTok;
+  edm::EDGetTokenT<std::vector<pat::Jet>> JetTagTok;
   edm::InputTag PFCandTag;
-  edm::EDGetTokenT<std::vector<reco::PFCandidate>> PFCandTagTok;
-  edm::InputTag OOTPhotonTag;
-  edm::EDGetTokenT<edm::View<pat::Photon>> OOTPhotonTagTok;
+  edm::EDGetTokenT<std::vector<pat::PackedCandidate>> PFCandTagTok;
   edm::InputTag ElectronTag;
   edm::EDGetTokenT<edm::View<pat::Electron>> ElectronTagTok;
-  edm::InputTag SuperClusterTag;
-  edm::EDGetTokenT<edm::View<reco::SuperCluster>> SuperClusterTagTok;
-  edm::InputTag OOTSuperClusterTag;
-  edm::EDGetTokenT<edm::View<reco::SuperCluster>> OOTSuperClusterTagTok;
   edm::InputTag PUInfo;
   edm::EDGetTokenT<edm::View<PileupSummaryInfo>> PUInfoTok;
   edm::InputTag vertexBeamSpot;
@@ -162,27 +154,15 @@ private:
   edm::EDGetTokenT<pat::PackedTriggerPrescales> prescaleTok;
   edm::InputTag triggerobj;
   edm::EDGetTokenT<edm::View<pat::TriggerObjectStandAlone>> triggerobjTok;
-  edm::InputTag pfSupcluster; 
-   edm::InputTag triggerSummaryTag;
-  edm::EDGetTokenT<trigger::TriggerEvent> triggerSummaryTok;
-  edm::EDGetTokenT<std::vector<reco::SuperCluster>>pfSupclusterTok; 
-  edm::InputTag valMapTag;
-  edm::EDGetTokenT<edm::ValueMap<float>> valMapTok;
+ 
+   
+  
 
-  edm::InputTag valMapPhoTightTag;
-  edm::EDGetTokenT<edm::ValueMap<bool>> valMapPhoTightTok;
+  
 
-  //edm::InputTag pfCandTag;
-  //edm::EDGetTokenT<edm::View<pat::PackedCandidate>> pfCandTagTok;
-  edm::InputTag trackTag;
-  edm::EDGetTokenT<std::vector<reco::Track>> trackTagTok;
-  edm::InputTag IsoTrackTag;
-  edm::EDGetTokenT<edm::View<pat::IsolatedTrack>> IsoTrackTagTok;
   
   edm::ESGetToken<TransientTrackBuilder, TransientTrackRecord> trackBuilderTok;
   edm::ESGetToken<MagneticField, IdealMagneticFieldRecord> theBFieldTok;
-  edm::ESGetToken<CaloGeometry, CaloGeometryRecord> caloGeomTok;
-  unique_ptr<EcalClusterLazyToolsBase::ESGetTokens> iSetupGetTok;
   
   HLTConfigProvider                                hltConfig_;
   bool                                             hltConfigInitialized_;
@@ -236,7 +216,7 @@ private:
  
 
   double muMVACut_;
-  double photonMVACut_;
+  
 
 
   unsigned int tagmucounter_;
@@ -252,10 +232,7 @@ private:
   double pionmass              = 0.139570; 
   double muonmass              = 0.105658;
   double electronmass          = 0.000510;
-  double DeltaRPhotonJpsi      = -9999999;
-  double DeltaRPhotonPsi       = -9999999;
   double JpsiPhotonDCA         = -9999999;
-  double PsiPhotonDCA          = -9999999;
   double minVtxP               = -9999999;
   double KKDCA                = -9999999; 
   double filterEff_ = 1.0;
@@ -263,12 +240,34 @@ private:
   double MinPtVertex = 0.0;
   int    NSelectedVertices;
   double PtSumVertex = 0.0;
-  std::set<size_t> excludedPhotons;
+ 
   TLorentzVector muonleg1 , muonleg2;
-  TLorentzVector photonleg1, photonleg2;
+  
   TLorentzVector bsleg;
-  TVector3 pgamma, pbs, pdigamma;
+  TVector3  pbs;
   TVector3 mu1vec, mu2vec;
+
+
+
+   int    VtxIndex    = -99;
+//====================================================Beam Spot
+  double BSx         = -9999999.;
+  double BSy         = -9999999.;
+  double BSz         = -9999999.;
+  double BSdx        = -9999999.;
+  double BSdy        = -9999999.;
+  double BSdz        = -9999999.;
+  double BSdxdz      = -9999999.;
+  double BSdydz      = -9999999.;
+  double BSsigmaZ    = -9999999.;
+  double BSdsigmaZ   = -9999999.;
+//========================================================PV
+  double PVx         = -9999999.;
+  double PVy         = -9999999.;
+  double PVz         = -9999999.;
+  double PVerrx      = -9999999.;
+  double PVerry      = -9999999.;
+  double PVerrz      = -9999999.;
 };
 #endif
 

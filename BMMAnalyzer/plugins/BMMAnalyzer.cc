@@ -31,33 +31,366 @@
 #include "FWCore/Utilities/interface/InputTag.h"
 #include "DataFormats/TrackReco/interface/Track.h"
 #include "DataFormats/TrackReco/interface/TrackFwd.h"
-BMMAnalyzer::BMMAnalyzer(const edm::ParameterSet& iConfig)
-    : tracksToken_(consumes<TrackCollection>(iConfig.getUntrackedParameter<edm::InputTag>("tracks"))) {
-#ifdef THIS_IS_AN_EVENTSETUP_EXAMPLE
-  setupDataToken_ = esConsumes<SetupData, SetupRecord>();
-#endif
-  //now do what ever initialization is needed
-}
+using namespace std;
+using namespace edm;
+using namespace reco;
+BMMAnalyzer::BMMAnalyzer(const edm::ParameterSet& iConfig):
+theConfig_(iConfig),
+	nominalJpsiMass( 3.096916 ),
+	nominalPsiMass( 3.096916 ),
+	nominalPhiMass(1.019 ),
+	nominalElectronMass(0.00051099893),
+	nominalMuonMass(0.1056583),
+	nominalPiZeroMass(0.1349768),
+	nominalEtaMesonMass(0.547862),
+	nominalEtaPrimeMass(0.957780),
+	nominalKaonMass(0.493677)
+  {
+
+  generatorInfoTok                  = consumes<GenRunInfoProduct, edm::InRun>(edm::InputTag("generator"));
+	genFilterTok                      = consumes<GenFilterInfo, edm::InLumi>(edm::InputTag("genFilterEfficiencyProducer"));
+	isMCstudy_                        = iConfig.getParameter<bool>("isMCstudy");
+	isMINIAOD_                        = iConfig.getParameter<bool>("isMINIAOD");
+	genParticlesLabel                 = iConfig.getParameter<edm::InputTag>("genParticlesLabel");
+	genParticlesTok                   = consumes<edm::View<reco::GenParticle>>(genParticlesLabel);
+	MuonTag                           = iConfig.getParameter<edm::InputTag>("MuonTag");
+	MuonTagTok                        = consumes<std::vector<pat::Muon>>(MuonTag);
+	JetTag                            = iConfig.getParameter<edm::InputTag>("JetTag");
+	JetTagTok                         = consumes<std::vector<pat::Jet>>(JetTag);
+	PFCandTag                         = iConfig.getParameter<edm::InputTag>("pfCandTag");
+	PFCandTagTok                      = consumes<std::vector<pat::PackedCandidate>>(PFCandTag);
+
+	ElectronTag                       = iConfig.getParameter<edm::InputTag>("ElectronTag");
+	ElectronTagTok                    = consumes<edm::View<pat::Electron>>(ElectronTag);
+
+	PUInfo                            = iConfig.getParameter<edm::InputTag>("PUInfo");
+	PUInfoTok                         = consumes<edm::View<PileupSummaryInfo>>(PUInfo);
+	vertexBeamSpot                    = iConfig.getParameter<edm::InputTag>("vertexBeamSpot");
+	vertexBeamSpotTok                 = consumes<reco::BeamSpot>(vertexBeamSpot);
+	primaryvertex                     = iConfig.getParameter<edm::InputTag>("primaryvertex");
+	primaryvertexTok                  = consumes<std::vector<reco::Vertex>>(primaryvertex);
+	triggerbits                       = iConfig.getParameter<edm::InputTag>("triggerbits");
+	triggerbitsTok                    = consumes<edm::TriggerResults>(triggerbits);
+ 
+
+
+  trackBuilderTok                   = esConsumes(edm::ESInputTag("", "TransientTrackBuilder"));
+	theBFieldTok                      = esConsumes<MagneticField, IdealMagneticFieldRecord>();
+	
+	
+
+
+	StoreDeDxInfo_                    = iConfig.getParameter<bool>("StoreDeDxInfo");
+	JpsiMassWindowBeforeFit_          = iConfig.getParameter<double>("JpsiMassWindowBeforeFit");
+	JpsiMassWindowAfterFit_           = iConfig.getParameter<double>("JpsiMassWindowAfterFit");
+	JpsiPtCut_                        = iConfig.getParameter<double>("JpsiPtCut");
+	KaonTrackPtCut_                   = iConfig.getParameter<double>("KaonTrackPtCut");//https://arxiv.org/pdf/1307.2782.pdf
+	PsiMassWindowBeforeFit_           = iConfig.getParameter<double>("PsiMassWindowBeforeFit");
+	PsiMassWindowAfterFit_            = iConfig.getParameter<double>("PsiMassWindowAfterFit");
+	PhiMassWindowBeforeFit_           = iConfig.getParameter<double>("PhiMassWindowBeforeFit");
+	PhiMassWindowAfterFit_            = iConfig.getParameter<double>("PhiMassWindowAfterFit");
+	BsLowerMassCutBeforeFit_          = iConfig.getParameter<double>("BsLowerMassCutBeforeFit");
+	BsUpperMassCutBeforeFit_          = iConfig.getParameter<double>("BsUpperMassCutBeforeFit");
+	BdLowerMassCutBeforeFit_          = iConfig.getParameter<double>("BdLowerMassCutBeforeFit");
+	BdUpperMassCutBeforeFit_          = iConfig.getParameter<double>("BdUpperMassCutBeforeFit");
+	BsLowerMassCutAfterFit_           = iConfig.getParameter<double>("BsLowerMassCutAfterFit");
+	BsUpperMassCutAfterFit_           = iConfig.getParameter<double>("BsUpperMassCutAfterFit");
+	BdPDGMass_                        = iConfig.getParameter<double>("BdPDGMass");
+	BpPDGMass_                        = iConfig.getParameter<double>("BpPDGMass");
+	BsPDGMass_                        = iConfig.getParameter<double>("BsPDGMass");
+	outputFile_                       = iConfig.getUntrackedParameter<std::string>("outputFile");
+	verbose_                          = iConfig.getParameter<bool>("verbose");
+	TestVerbose_                      = iConfig.getParameter<bool>("TestVerbose");
+	hltProcess_                       = iConfig.getUntrackedParameter<std::string>("HLTprocess","HLT");
+	hltConfigInitialized_             = false;
+
+
+
+  muMVACut_                         = iConfig.getParameter<double>("muMVACut");
+	event_counter_ = 0;
+	elecounter_    = 0;
+	muoncounter_   = 0;
+	jetcounter_    = 0;
+	tagmucounter_  = 0;
+    edm::LogInfo("B0\to MuMu analysis ")<< "Initializing B0 to MuMu  analyser  - Output file: " << outputFile_ <<"\n";
+  }
+    
 
 BMMAnalyzer::~BMMAnalyzer() {
-  // do anything here that needs to be done at desctruction time
-  // (e.g. close files, deallocate resources etc.)
-  //
-  // please remove this method altogether if it would be left empty
 }
 
-//
-// member functions
-//
+void BMMAnalyzer::beginJob() {
+  bmmRootTree_ = new BMMRootTree();
+  bmmRootTree_->createTree(outputFile_);
 
+  muonMVAIDProducer_ = new MuonMVAID(theConfig_);
+}
+void BMMAnalyzer::beginRun(const edm::Run& iRun, const edm::EventSetup& iSetup)
+{
+    bool changed = true;
+    hltConfigInitialized_ = hltConfig_.init(iRun, iSetup, hltProcess_, changed);
+    if (!hltConfigInitialized_) {
+        edm::LogError("BMMAnalyzer") 
+            << "HLTConfigProvider::init failed for process: " << hltProcess_;
+        return;
+    }
+    if (changed){
+		 edm::LogInfo("BMMAnalyzer")
+            << "HLT menu changed. Table: " << hltConfig_.tableName();
+
+	}
+       
+}
+//------------Do not know when to use this function------------------
+void BMMAnalyzer::endRun(const edm::Run& iRun, const edm::EventSetup& iSetup)
+{
+
+
+   edm::Handle<GenRunInfoProduct> genRunInfo;
+   iRun.getByToken(generatorInfoTok, genRunInfo);
+
+
+    if (!genRunInfo.isValid()) {
+      edm::LogWarning("GenRunInfo") << "GenRunInfoProduct not found!";
+      return;
+    }
+
+      genXsec_   = genRunInfo->internalXSec().value();
+	  genXsecErr_ = genRunInfo->internalXSec().error();
+
+
+}
+void BMMAnalyzer::beginLuminosityBlock(const edm::LuminosityBlock& iLumi,const edm::EventSetup& iSetup)
+{
+    // nothing needed here for now
+}
+void BMMAnalyzer::endLuminosityBlock(const edm::LuminosityBlock& iLumi, const edm::EventSetup& iSetup)
+{
+    edm::Handle<GenFilterInfo> genFilter;
+    iLumi.getByToken(genFilterTok, genFilter);
+
+    if (!genFilter.isValid()) {
+        std::cout << "GenFilterInfo not found" << std::endl;
+        return;
+    }
+
+    filterEff_ = genFilter->filterEfficiency(-1);
+    filterEffErr_ = genFilter->filterEfficiencyError(-1);
+}
+
+std::vector<std::string>BMMAnalyzer::getFiltersForPath(const std::string& pathName) const
+{
+    std::vector<std::string> filters;
+    if (!hltConfigInitialized_) return filters;
+	const std::vector<std::string>& modules = hltConfig_.moduleLabels(pathName);
+
+    // Walk backwards through modules; collect terminal EDFilter-type modules.
+    // Stop as soon as we leave the filter region (hit a producer going backward).
+    for (int iMod = static_cast<int>(modules.size()) - 1; iMod >= 0; --iMod) {
+        const std::string& mod     = modules[iMod];
+        const std::string  modType = hltConfig_.moduleType(mod);
+        const std::string  edmType = hltConfig_.moduleEDMType(mod);
+
+        // Skip pure bookkeeping modules that never write TriggerObjects
+        if (modType == "HLTBool" || modType == "TriggerResultsFilter") continue;
+        if (edmType == "EDFilter") {
+            filters.push_back(mod);
+        } else {
+            // Once we walk back into producer territory, stop
+            if (!filters.empty()) break;
+        }
+    }
+    return filters;
+}
 // ------------ method called for each event  ------------
 void BMMAnalyzer::analyze(const edm::Event& iEvent, const edm::EventSetup& iSetup) {
   using namespace edm;
+  event_counter_++;
+	int nBs=0;
+	bmmRootTree_->resetEntries();
+	
 
-  for (const auto& track : iEvent.get(tracksToken_)) {
-    // do something with track parameters, e.g, plot the charge.
-    // int charge = track.charge();
+	bmmRootTree_->runNumber_   = iEvent.id().run();
+	bmmRootTree_->eventNumber_ = (unsigned int)iEvent.id().event();
+	bmmRootTree_->lumiSection_ = iEvent.luminosityBlock();
+	
+	if(isMCstudy_){
+		edm:: Handle<edm::View<PileupSummaryInfo> > PUinfo;
+		iEvent.getByToken( PUInfoTok, PUinfo);
+		edm::View<PileupSummaryInfo>::const_iterator PVI;
+		int numInteraction = 0;
+		int numTrueInteraction =0;
+		for(PVI = PUinfo->begin(); PVI != PUinfo->end(); ++PVI){
+			if (PVI->getBunchCrossing()==0){
+				numTrueInteraction += PVI->getTrueNumInteractions();
+				numInteraction += PVI->getPU_NumInteractions();
+        if (verbose_ == true){
+            std::cout << "PU info: " << numInteraction << " interactions, " << numTrueInteraction << " true interactions" << "\n";
+        }
+				}
+				bmmRootTree_->PUinteraction_ = numInteraction;
+				bmmRootTree_->PUTrueinteraction_ = numTrueInteraction;
+			}	
+	
+	
+	
+	const auto& theBField             = iSetup.getData(theBFieldTok);
+	const auto& trackBuilder          = iSetup.getData(trackBuilderTok);
+	edm::Handle<reco::BeamSpot> vertexBeamSpot ;
+	iEvent.getByToken(vertexBeamSpotTok,vertexBeamSpot);
+	edm::Handle<std::vector<reco::Vertex>> recVtxs;
+	iEvent.getByToken(primaryvertexTok, recVtxs);
+	if (!vertexBeamSpot.isValid() || recVtxs->empty()) {return;}
+	edm::Handle<std::vector<pat::Muon>> muons;
+        iEvent.getByToken(MuonTagTok, muons);
+	edm::Handle<std::vector<pat::PackedCandidate>> pfCandidates;
+	iEvent.getByToken(PFCandTagTok, pfCandidates);
+
+	 edm::Handle<edm::View<reco::GenParticle> > genParticles;
+   if(isMCstudy_)
+              {
+                     iEvent.getByToken(genParticlesTok, genParticles);
+                     if(verbose_ == true){
+                         std::cout<<"genparticles size : "<<genParticles->size()<<"\n";
+                     }
+                     fillMCInfo(genParticles);
+               }
+
+
+
+	//bmmRootTree_->nMuons_ = muons->size();
+  if (verbose_ == true){
+      std::cout<<"Number of muons: "<<muons->size()<<"\n";
   }
+	
+    
+
+	
+
+         BSx = vertexBeamSpot->x0(); 
+         BSy = vertexBeamSpot->y0();
+         BSz = vertexBeamSpot->z0(); 
+      //   BSdx = vertexBeamSpot->x0Error();
+       //  BSdy = vertexBeamSpot->y0Error(); 
+       //  BSdz = vertexBeamSpot->z0Error(); 
+         BSdxdz = vertexBeamSpot->dxdz();
+         BSdydz = vertexBeamSpot->dydz(); 
+        // BSsigmaZ = vertexBeamSpot->sigmaZ(); 
+        // BSdsigmaZ = vertexBeamSpot->sigmaZ0Error();
+
+
+
+  
+  //bmmRootTree_->NVertices_ = recVtxs->size();
+  if (verbose_ == true){
+      std::cout<<"Number of vertices: "<<recVtxs->size()<<"\n";
+  }
+  //double MinPtVertex = 0.;
+//cout<<recVtxs<<"\n";
+//==============================================================================================VERTEX 
+  for(size_t iVtx = 0; iVtx < recVtxs->size(); ++ iVtx)
+ { 
+           VtxIndex = iVtx;
+         //  cout<<iVtx<<"\n";
+         // const Vertex &RecVtx = (*recVtxs)[iVtx];
+         /*   
+         //cout<<vtx<<"\n";
+           double PtSumVertex = 0.;
+           for (reco::Vertex::trackRef_iterator trackvertex = vtx.tracks_begin(); trackvertex != vtx.tracks_end(); trackvertex++)
+           {//  cout<<trackvertex<<"\n";
+          cout<<"pt: "<<(**trackvertex).pt()<<"\n";
+          const reco::Track & VtxTrack = *(trackvertex->get());
+          //const pat::PackedCandidate & VtxTrack = *(trackvertex->get());
+          PtSumVertex = PtSumVertex + abs(VtxTrack.pt());
+          // cout<<"ptsumvertex: "<<PtSumVertex<<"\n";
+           }
+           if(PtSumVertex > MinPtVertex)
+          {int VtxIndex = -99;
+           VtxIndex = iVtx;
+           MinPtVertex = PtSumVertex;
+           cout<<"minvertex"<<MinPtVertex<<"\n";
+           }*/
+ }//-----------------------------------------------------VERTEX LOOP ENDS
+
+//===================================================================Save as PV the one with the highest Pt (called MinPtVertex)
+      const reco::Vertex &RecVtx = (*recVtxs)[VtxIndex];
+
+
+  if(VtxIndex!=-99) /// Use PV
+    {
+      bmmRootTree_->isPV_ = 1;
+      PVx = RecVtx.x();
+      PVy= RecVtx.y();
+      PVz= RecVtx.z();
+      PVerrx=RecVtx.xError();
+      PVerry=RecVtx.yError();
+      PVerrz=RecVtx.zError();
+    }
+  else {  /// Use BS
+            bmmRootTree_->isBS_ = 1;
+            PVx=BSx;
+            PVy=BSy;
+            PVz=BSz;
+            PVerrx=BSdx;
+            PVerry=BSdy;
+            PVerrz=BSdz;
+            if (verbose_ == true){
+                std::cout<<PVerrz<<"\n";
+            }
+       }
+
+             bmmRootTree_->getVtx(BSx,BSy,BSz,PVx,PVy,PVz,PVerrx,PVerry,PVerrz);
+             
+             bmmRootTree_->BSdx_ = BSdx;
+             bmmRootTree_->BSdy_ = BSdy;
+             bmmRootTree_->BSdz_ = BSdz;
+             bmmRootTree_->BSsigmaZ_ = BSsigmaZ;
+             bmmRootTree_->BSdsigmaZ_ = BSdsigmaZ;
+             bmmRootTree_->BSdxdz_ = vertexBeamSpot->dxdz();
+             bmmRootTree_->BSdydz_ = vertexBeamSpot->dydz();
+
+ if(verbose_ == true){
+                         std::cout<<"BeamSpot   (x,y,z) = ("<< BSx << ", " << BSy << ", "<< BSz << ")\n";
+                         std::cout<<"PrimaryVtx (x,y,z) = ("<< PVx <<" , " << PVy << ", "<< PVz << ")\n";
+                     }
+
+ 
+
+
+
+                     /*int isCowboy = 0;
+int isSeagull = 0;
+
+float phiPlus = 0.;
+float phiMinus = 0.;
+
+// Assign mu+ and mu-
+if (mu1.charge() > 0) {
+
+    phiPlus = atan2(mu1.py(), mu1.px());
+    phiMinus = atan2(mu2.py(), mu2.px());
+
+} else {
+
+    phiPlus = atan2(mu2.py(), mu2.px());
+    phiMinus = atan2(mu1.py(), mu1.px());
+
+}
+
+// wrap difference into [-pi,pi]
+float deltaPhi = phiPlus - phiMinus;
+
+if (deltaPhi > TMath::Pi())
+    deltaPhi -= 2*TMath::Pi();
+
+if (deltaPhi < -TMath::Pi())
+    deltaPhi += 2*TMath::Pi();
+
+if (deltaPhi > 0)
+    isCowboy = 1;
+
+else if (deltaPhi < 0)
+    isSeagull = 1;*/
 
 #ifdef THIS_IS_AN_EVENTSETUP_EXAMPLE
   // if the SetupData is always needed
@@ -68,9 +401,6 @@ void BMMAnalyzer::analyze(const edm::Event& iEvent, const edm::EventSetup& iSetu
 }
 
 // ------------ method called once each job just before starting event loop  ------------
-void BMMAnalyzer::beginJob() {
-  // please remove this method if not needed
-}
 
 // ------------ method called once each job just after ending the event loop  ------------
 void BMMAnalyzer::endJob() {
@@ -189,7 +519,7 @@ void BMMAnalyzer::fillMCInfo(edm::Handle<edm::View<reco::GenParticle>>& genParti
 */
 
 
-  for( size_t i = 0; i < genParticles->size(); ++ i ) {
+  /*for( size_t i = 0; i < genParticles->size(); ++ i ) {
     const reco::GenParticle & genBsCand = (*genParticles)[ i ];
     int MC_particleID=genBsCand.pdgId();
     int absMC_particleID = abs(MC_particleID);
@@ -220,17 +550,17 @@ void BMMAnalyzer::fillMCInfo(edm::Handle<edm::View<reco::GenParticle>>& genParti
 	 	   bmmRootTree_->JpsiGenPVx_ = genBsCand.vx();
 	           bmmRootTree_->JpsiGenPVy_ = genBsCand.vy();
 		   bmmRootTree_->JpsiGenPVz_ = genBsCand.vz();
-		   bmmRootTree_->JpsiGenLxyOld_= sqrt( pow( (bmmgRootTree_->BSx_ - genBsCand.vx()) , 2) + pow( (bmmgRootTree_->BSy_ - genBsCand.vy() ),2 )  );
-                   GlobalPoint GenDisplacementFromBeamspot( -1*( (bmmgRootTree_->BSx_ -  genBsCand.vx() ) + ( genBsCand.vz() - bmmgRootTree_->BSz_) * bmmgRootTree_->BSdxdz_ ), -1*( (bmmgRootTree_->BSy_ - genBsCand.vy() )+  (genBsCand.vz() - bmmgRootTree_->BSz_) * bmmgRootTree_->BSdydz_), 0 );
+		   bmmRootTree_->JpsiGenLxyOld_= sqrt( pow( (bmmRootTree_->BSx_ - genBsCand.vx()) , 2) + pow( (bmmRootTree_->BSy_ - genBsCand.vy() ),2 )  );
+                   GlobalPoint GenDisplacementFromBeamspot( -1*( (bmmRootTree_->BSx_ -  genBsCand.vx() ) + ( genBsCand.vz() - bmmRootTree_->BSz_) * bmmRootTree_->BSdxdz_ ), -1*( (bmmRootTree_->BSy_ - genBsCand.vy() )+  (genBsCand.vz() - bmmRootTree_->BSz_) * bmmRootTree_->BSdydz_), 0 );
                    bmmRootTree_->JpsiGenLxy_ = GenDisplacementFromBeamspot.perp();
                    bmmRootTree_->JpsiGenLxyOverPt_ = ( GenDisplacementFromBeamspot.x()*genBsCand.px()  +  GenDisplacementFromBeamspot.y()*genBsCand.py()  ) /( genBsCand.px() * genBsCand.px() + genBsCand.py() * genBsCand.py() );
 	           bmmRootTree_->JpsiGenPt_ = genBsCand.pt();
-		   //cout << "JpsiGenLxy_ : "   << bmmgRootTree_->JpsiGenLxy_ << " = " << GenDisplacementFromBeamspot.perp() << endl;
-		   //cout << "JpsiGenLxy/Pt:  " << bmmgRootTree_->JpsiGenLxyOverPt_ << endl;
+		   //cout << "JpsiGenLxy_ : "   << bmmRootTree_->JpsiGenLxy_ << " = " << GenDisplacementFromBeamspot.perp() << endl;
+		   //cout << "JpsiGenLxy/Pt:  " << bmmRootTree_->JpsiGenLxyOverPt_ << endl;
 		  }
 	}
 	}
-  }
+  }*/
 }
 
 

@@ -199,6 +199,13 @@ double BdCt2DPVClosestZOld_;
 double BdCtErr2DOld_;
 double BdCt2DOld_;
 
+
+
+ int    TrackMultiplicity_ ;
+  int    TrackMultiplicityBp_ ;
+  int    TrackMultiplicityBd_ ;
+  int    MuonMultiplicity_ ;
+  int    ElectronMultiplicity_;
 // arrays
 	double PVcovariance_[9];
 	TFile* bmmFile_;

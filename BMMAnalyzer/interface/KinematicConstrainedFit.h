@@ -65,9 +65,12 @@ class KinematicConstrainedFit{
 		bool doFit(
 			std::vector<reco::TransientTrack> t_tracks, const double muonMass, 
 			const  double mass1, const double  mass2);
-		bool BsToJpsiPhiFit(
+		bool BToJpsiPhiFit(
 			std::vector<reco::TransientTrack> t_tracks, const double muonMass, 
 			const  double mass1, const double  mass2);
+		bool BToMuMuFit(
+			std::vector<reco::TransientTrack> t_tracks, 
+			const double muonMass1, const double muonMass2);
 
 double getBhadronProb() {return vtxprob_Bhadron;}
 		double getBhadronMass() {return mass_Bhadron;}

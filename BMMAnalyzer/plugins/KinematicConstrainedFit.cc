@@ -65,67 +65,47 @@ bool KinematicConstrainedFit::doFit(std::vector<reco::TransientTrack> t_tracks, 
 ////////////////////////////////////////////////
 /////////BsToJpsiPhiVertexFit-fromData//////////
 ////////////////////////////////////////////////
-bool KinematicConstrainedFit::BsToJpsiPhiFit(std::vector<reco::TransientTrack> t_tracks, const double muonMass, const double mass1, const double  mass2){
+bool KinematicConstrainedFit::BToMuMuFit(std::vector<reco::TransientTrack> t_tracks, const double muonMass1, const double muonMass2){
   
-  reco::TransientTrack track_MuP = t_tracks[0];
-  reco::TransientTrack track_MuM = t_tracks[1];
-  reco::TransientTrack track_Kp = t_tracks[2];
-  reco::TransientTrack track_Km = t_tracks[3];
+  // Check that we have exactly 2 tracks (two muons)
+  if(t_tracks.size() != 2) return false;
+  
+  reco::TransientTrack track_Mu1 = t_tracks[0];
+  reco::TransientTrack track_Mu2 = t_tracks[1];
   
   KinematicParticleFactoryFromTransientTrack pFactory;
   
   float muon_sigma = 0.0000000001;
-  float kaon_sigma = 0.000016;
-  //  float pi_sigma = 0.000016;	      
   
   float chi = 0.;
   float ndf = 0.;	    
   
+  // Create kinematic particles for the two muons
   std::vector<RefCountedKinematicParticle> allParticlesMu;
-  allParticlesMu.push_back(pFactory.particle (track_MuP, muonMass, chi, ndf, muon_sigma));
-  allParticlesMu.push_back(pFactory.particle (track_MuM, muonMass, chi, ndf, muon_sigma));
+  allParticlesMu.push_back(pFactory.particle(track_Mu1, muonMass1, chi, ndf, muon_sigma));
+  allParticlesMu.push_back(pFactory.particle(track_Mu2, muonMass2, chi, ndf, muon_sigma));
   
-  
-  std::vector<RefCountedKinematicParticle> allParticlesTrk;
-  allParticlesTrk.push_back(pFactory.particle (track_Kp, mass1, chi, ndf, kaon_sigma));
-  allParticlesTrk.push_back(pFactory.particle (track_Km, mass2, chi, ndf, kaon_sigma));
-  
+  // Perform vertex fit for the two muons (B candidate)
   KinematicParticleVertexFitter Fitter;
-  RefCountedKinematicTree JpsiTree = Fitter.fit(allParticlesMu);
+  myTree_B = Fitter.fit(allParticlesMu);
   
-  if(JpsiTree->isEmpty()) return 0;
+  if(myTree_B->isEmpty()) return false;
   
-  KinematicParticleFitter constFitter;
-  
-  double nominalJpsiMass =  3.096916;
-  float jpsiMsigma = 0.00004;
-  KinematicConstraint * jpsi_const = new MassKinematicConstraint( nominalJpsiMass, jpsiMsigma);
-  
-  JpsiTree = constFitter.fit(jpsi_const,JpsiTree);
-  myTree_Jpsi=JpsiTree;
- 
-  if(JpsiTree->isEmpty()) {
-    delete jpsi_const;
-    return 0;    
-  }
-  JpsiTree->movePointerToTheTop();
-  RefCountedKinematicParticle Jpsi_branch = JpsiTree->currentParticle();
-  allParticlesTrk.push_back(Jpsi_branch);
-  myTree_B = Fitter.fit(allParticlesTrk);
-  if(myTree_B->isEmpty()) {
-    delete jpsi_const;
-    return 0;
-  }
+  // Move to the top of the tree and get the B particle and vertex
   myTree_B->movePointerToTheTop();
   bhadron = myTree_B->currentParticle();
   bVertex = myTree_B->currentDecayVertex();
   
-  if (!bVertex->vertexIsValid()) {
-    delete jpsi_const;
-    return 0;    
-  }
+  if (!bVertex->vertexIsValid()) return false;
+  
+  // Calculate vertex probability
   vtxprob_Bhadron = TMath::Prob(bhadron->chiSquared(), (int)bhadron->degreesOfFreedom());
-  mass_Bhadron    = bhadron->currentState().mass();
-  delete jpsi_const;
-  return 1;
+  
+  // Get the mass of the B candidate (this will be the observable)
+  mass_Bhadron = bhadron->currentState().mass();
+  
+  // Optionally, you can also get other kinematic quantities
+  // momenta, etc. if needed
+  
+  return true;
 }

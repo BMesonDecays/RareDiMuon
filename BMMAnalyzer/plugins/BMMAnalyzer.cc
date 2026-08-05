@@ -231,7 +231,7 @@ void BMMAnalyzer::analyze(const edm::Event& iEvent, const edm::EventSetup& iSetu
 				bmmRootTree_->PUinteraction_ = numInteraction;
 				bmmRootTree_->PUTrueinteraction_ = numTrueInteraction;
 			}	
-	
+    }
 	
 	
 	const auto& theBField             = iSetup.getData(theBFieldTok);
@@ -241,8 +241,8 @@ void BMMAnalyzer::analyze(const edm::Event& iEvent, const edm::EventSetup& iSetu
 	edm::Handle<std::vector<reco::Vertex>> recVtxs;
 	iEvent.getByToken(primaryvertexTok, recVtxs);
 	if (!vertexBeamSpot.isValid() || recVtxs->empty()) {return;}
-	edm::Handle<std::vector<pat::Muon>> muons;
-        iEvent.getByToken(MuonTagTok, muons);
+	edm::Handle<std::vector<pat::Muon>> allmuons;
+        iEvent.getByToken(MuonTagTok, allmuons);
 	edm::Handle<std::vector<pat::PackedCandidate>> pfCandidates;
 	iEvent.getByToken(PFCandTagTok, pfCandidates);
 
@@ -260,7 +260,7 @@ void BMMAnalyzer::analyze(const edm::Event& iEvent, const edm::EventSetup& iSetu
 
 	//bmmRootTree_->nMuons_ = muons->size();
   if (verbose_ == true){
-      std::cout<<"Number of muons: "<<muons->size()<<"\n";
+      std::cout<<"Number of muons: "<<allmuons->size()<<"\n";
   }
 	
     
@@ -354,8 +354,49 @@ void BMMAnalyzer::analyze(const edm::Event& iEvent, const edm::EventSetup& iSetu
                          std::cout<<"PrimaryVtx (x,y,z) = ("<< PVx <<" , " << PVy << ", "<< PVz << ")\n";
                      }
 
- 
 
+
+
+//Muons 
+
+for(size_t i=0; i < allmuons->size(); ++i)
+          {
+                    const pat::Muon & mu1 = (*allmuons)[i];
+                    if (mu1.innerTrack().isNull()){continue;}
+                    if(verbose_ == true)
+                        {
+                                std::cout<<"Got one muon "<<mu1.pt()<<std::endl;
+                        }
+
+
+                   for (size_t j=i+1; j < allmuons->size(); ++j)
+                        {
+                              const pat::Muon & mu2 = (*allmuons)[j];
+                              if (mu2.innerTrack().isNull()){continue;}	   
+                              //  cout<<"mu2pt: "<<mu2.pt()<<"\n";
+                              if(verbose_ == true)
+                                  {
+                                         std::cout<<"Got the second muon "<<mu2.pt()<<std::endl;
+                                   }
+ 
+                   bmmRootTree_->Mu1SoftID_ = mu1.passed(reco::Muon::SoftCutBasedId);
+                   bmmRootTree_->Mu2SoftID_ = mu2.passed(reco::Muon::SoftCutBasedId);
+                   if(!mu1.isGlobalMuon() && !mu1.isTrackerMuon()) continue; // skip if mu1 is not GLB or TRK (PASS IF LooseMuId)
+                   if(!mu2.isGlobalMuon() && !mu2.isTrackerMuon()) continue; // skip if mu2 is not GLB or TRK (PASS IF LooseMuId)
+
+                             if(verbose_==true) {
+                                          std::cout << "******mu1.isGlobalMuon() == "<<mu1.isGlobalMuon() << "\n";
+                                          std::cout << "      mu1.isTrackerMuon()== "<<mu1.isTrackerMuon()<< "\n";
+                                          std::cout << "      mu2.isGlobalMuon() == "<<mu2.isGlobalMuon() << "\n";
+                                          std::cout << "      mu2.isTrackerMuon()== "<<mu2.isTrackerMuon()<< "\n";
+                                       }
+
+
+
+
+
+                                  }//first muon loop close
+                                }//muon loop close 
 
 
                      /*int isCowboy = 0;
@@ -392,19 +433,59 @@ if (deltaPhi > 0)
 else if (deltaPhi < 0)
     isSeagull = 1;*/
 
-#ifdef THIS_IS_AN_EVENTSETUP_EXAMPLE
-  // if the SetupData is always needed
-  auto setup = iSetup.getData(setupToken_);
-  // if need the ESHandle to check if the SetupData was there or not
-  auto pSetup = iSetup.getHandle(setupToken_);
-#endif
+
+    bmmRootTree_->fill();
 }
 
-// ------------ method called once each job just before starting event loop  ------------
-
 // ------------ method called once each job just after ending the event loop  ------------
+
 void BMMAnalyzer::endJob() {
-  // please remove this method if not needed
+  
+  cout << "Total number of Events          : " << event_counter_ << endl;
+  cout << "Total number of Tagged muons    : " << muoncounter_   << endl;
+  cout << "Total number of Tagged electrons: " << elecounter_    << endl;
+  cout << "Total number of Tagged jets     : " << jetcounter_    << endl;
+  cout << "Max amount of Tag muons         : " << tagmucounter_ <<  endl;
+  
+
+
+    int nEvents = event_counter_;
+
+
+	if (genXsec_ > 0 && filterEff_ > 0 && nEvents > 0) {
+
+    lumiEquivalent_ = nEvents / (genXsec_ * filterEff_);
+
+    double relSigma = (genXsec_ > 0) ? (genXsecErr_ / genXsec_) : 0.0;
+    double relEff   = (filterEff_ > 0) ? (filterEffErr_ / filterEff_) : 0.0;
+
+    double relErr = std::sqrt(relSigma*relSigma + relEff*relEff);
+
+    lumiEquivalentErr_ = lumiEquivalent_ * relErr;
+}
+
+    
+
+    bmmRootTree_->GenXsec_        = genXsec_;
+    bmmRootTree_->GenXsecErr_     = genXsecErr_;
+    bmmRootTree_->FilterEff_      = filterEff_;
+    bmmRootTree_->FilterEffErr_   = filterEffErr_;
+    bmmRootTree_->nEvents_        = nEvents;
+    bmmRootTree_->LumiEquivalent_ = lumiEquivalent_;
+    bmmRootTree_->LumiEquivalentErr_ = lumiEquivalentErr_;
+
+    std::cout<< " =========================Lumi Calculation============================\n";
+	std::cout << "Total number of Events          : " << nEvents << "\n";
+	std::cout << "FilterEff = " << filterEff_ << " +/- " << filterEffErr_ <<"\n";
+	std::cout << "GenXsec = " << genXsec_ << " +/- " << genXsecErr_ <<"\n";
+	std::cout << "LumiEquivalent = " << lumiEquivalent_ << " +/- " << lumiEquivalentErr_ <<"\n";
+
+  bmmRootTree_->fill();    
+
+  bmmRootTree_->writeFile();
+  delete bmmRootTree_;
+  delete muonMVAIDProducer_;
+	      
 }
 
 GlobalVector BMMAnalyzer::flightDirection(const reco::Vertex &pv, reco::Vertex &sv){
@@ -413,6 +494,9 @@ GlobalVector BMMAnalyzer::flightDirection(const reco::Vertex &pv, reco::Vertex &
                     sv.position().Z() - pv.position().Z());
   return res;
 }
+
+
+
 void BMMAnalyzer::fillMCInfo(edm::Handle<edm::View<reco::GenParticle>>& genParticles){
   int iNumberOfBdecays = 0;
   Int_t SVindex =0;

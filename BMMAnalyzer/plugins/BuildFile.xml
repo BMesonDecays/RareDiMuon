@@ -2,43 +2,46 @@
   <use name="FWCore/Framework"/>
   <use name="FWCore/ParameterSet"/>
   <use name="FWCore/PluginManager"/>
-  <use name="RecoEgamma/EgammaPhotonAlgos"/>    <!-- For PhotonEnergyCorrector -->
-  <use name="RecoEgamma/PhotonIdentification"/>  <!-- For PhotonIsolationCalculator, PhotonMIPHaloTagger -->
-  <use name="RecoEgamma/EgammaElectronAlgos"/>   <!-- For ElectronHcalHelper -->
-  <use name="RecoEgamma/EgammaTools"/>          <!-- For egamma::towersOf (if still present) -->
-  <use name="DataFormats/EgammaCandidates"/>    <!-- For reco::Photon, reco::PhotonCore -->
-  <use name="DataFormats/CaloTowers"/>          <!-- For CaloTowerConstituentsMap -->
-  <use name="Geometry/CaloTopology"/>           <!-- For CaloTopology -->
-  <use name="DataFormats/EcalRecHit"/>          <!-- For EcalRecHit -->
-  <use name="CalibCalorimetry/HcalAlgos"/>      <!-- For HcalPFCuts -->
-  <use name="DataFormats/VertexReco"/>          <!-- For reco::Vertex -->
+  <use name="FWCore/MessageLogger"/>
+  <use name="FWCore/Utilities"/>
+  <use name="FWCore/Common"/>                    <!-- TriggerNames -->
+
+  <use name="DataFormats/Common"/>
+  <use name="DataFormats/PatCandidates"/>        <!-- pat::Muon, PackedCandidate, TriggerObjectStandAlone -->
+  <use name="DataFormats/MuonReco"/>
+  <use name="DataFormats/TrackReco"/>
+  <use name="DataFormats/VertexReco"/>
+  <use name="DataFormats/BeamSpot"/>
+  <use name="DataFormats/Candidate"/>
+  <use name="DataFormats/HepMCCandidate"/>
+  <use name="DataFormats/Math"/>
+  <use name="DataFormats/GeometryVector"/>
+  <use name="DataFormats/GeometryCommonDetAlgo"/>
+
+  <use name="SimDataFormats/GeneratorProducts"/>
+  <use name="SimDataFormats/PileupSummaryInfo"/>
+
   <use name="TrackingTools/TransientTrack"/>
   <use name="TrackingTools/Records"/>
   <use name="TrackingTools/IPTools"/>
-  <use name="CommonTools/Statistics"/>
+  <use name="TrackingTools/PatternTools"/>       <!-- ClosestApproachInRPhi -->
+  <use name="TrackingTools/TrajectoryState"/>
+
+  <use name="MagneticField/Engine"/>
+  <use name="MagneticField/Records"/>
+
+  <use name="RecoVertex/VertexPrimitives"/>
+  <use name="RecoVertex/VertexTools"/>
+  <use name="RecoVertex/KalmanVertexFit"/>
+  <use name="RecoVertex/AdaptiveVertexFit"/>
   <use name="RecoVertex/KinematicFit"/>
   <use name="RecoVertex/KinematicFitPrimitives"/>
-  <use name="RecoVertex/KalmanVertexFit"/>
-  <use name="RecoVertex/PrimaryVertexProducer"/>
-  <use name="RecoEcal/EgammaCoreTools"/>
-  <use name="SimTracker/TrackAssociation"/>
+
+  <use name="RareDiMuon/run3mvaid"/>             <!-- Run3 soft-muon MVA -->
+
   <use name="clhep"/>
   <use name="boost"/>
   <use name="root"/>
-  <use name="RareDiMuon/run3mvaid"/>
-  <use name="DataFormats/Math"/>
-  <use name="DataFormats/TrackReco"/>
-  <use name="DataFormats/MuonReco"/>
-  <use name="DataFormats/Candidate"/>
-  <use name="PhysicsTools/CandUtils"/>
-  <use name="MuonAnalysis/MuonAssociators"/>
-  <use name="DataFormats/PatCandidates"/>
-  <use name="CommonTools/CandUtils"/>
-  <use name="TrackingTools/PatternTools"/>
-  <use name="DataFormats/EgammaReco"/>
-  <use name="CondFormats/EcalObjects"/>
-  <use name="CalibCalorimetry/EcalLaserCorrection"/>
-  <use name="HLTrigger/HLTcore"/>
-  <use name="HLTrigger/HLTfilters"/>
+
   <flags EDM_PLUGIN="1"/>
-  </library>
+</library>

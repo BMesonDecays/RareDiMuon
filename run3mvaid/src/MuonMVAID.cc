@@ -53,84 +53,112 @@ void MuonMVAID::fillSoftMva(pat::Muon& mu_cand){
 
 
 
+namespace {
+  // A TrackRef is only usable if it is both set and resolvable. In MINIAOD an
+  // embedded track satisfies both; a leftover reference into an AOD track
+  // collection satisfies only isNonnull(), and dereferencing it throws
+  // ProductNotFound.
+  inline bool usableTrack(const reco::TrackRef& ref) {
+    return ref.isNonnull() && ref.isAvailable();
+  }
+}  // namespace
+
+// Shared by both produce() overloads. All accessors go through mu_cand, so a
+// pat::Muon built from a MINIAOD pat::Muon uses its embedded tracks while one
+// built from an AOD reco::Muon resolves the refs as before.
+float MuonMVAID::evaluate(pat::Muon& mu_cand) {
+
+  mu_cand.addUserFloat("trkKink",             mu_cand.combinedQuality().trkKink, true);
+  mu_cand.addUserFloat("glbTrackProbability", mu_cand.combinedQuality().glbTrackProbability, true);
+  mu_cand.addUserFloat("chi2LocalPosition",   mu_cand.combinedQuality().chi2LocalPosition, true);
+  mu_cand.addUserFloat("chi2LocalMomentum",   mu_cand.combinedQuality().chi2LocalMomentum, true);
+  mu_cand.addUserFloat("trkRelChi2",          mu_cand.combinedQuality().trkRelChi2, true);
+  mu_cand.addUserFloat("staRelChi2",          mu_cand.combinedQuality().staRelChi2, true);
+  mu_cand.addUserFloat("mvaId",               0., true);
+
+  const bool hasInner = usableTrack(mu_cand.innerTrack());
+  const bool hasOuter = usableTrack(mu_cand.outerTrack());
+  const bool hasGlobal = usableTrack(mu_cand.globalTrack());
+
+  if (mu_cand.isGlobalMuon() and hasGlobal and hasOuter) {
+    mu_cand.addUserFloat("glbNormChi2", mu_cand.globalTrack()->normalizedChi2(), true);
+    mu_cand.addUserFloat("staNormChi2", mu_cand.outerTrack()->normalizedChi2(), true);
+    mu_cand.addUserInt( "staValidHits", mu_cand.outerTrack()->hitPattern().muonStationsWithValidHits(), true);
+    mu_cand.addUserInt("chargeProduct",
+                       hasInner ? mu_cand.outerTrack()->charge() * mu_cand.innerTrack()->charge() : 0, true);
+  } else {
+    mu_cand.addUserFloat("glbNormChi2", 9999., true);
+    mu_cand.addUserFloat("staNormChi2", 9999., true);
+    mu_cand.addUserInt( "staValidHits", 0, true);
+    mu_cand.addUserInt("chargeProduct", 0, true);
+  }
+
+  if ((mu_cand.isTrackerMuon() or mu_cand.isGlobalMuon()) and hasInner) {
+    const reco::TrackRef inner = mu_cand.innerTrack();
+    mu_cand.addUserFloat("trkValidFrac",  inner->validFraction(), true);
+    mu_cand.addUserFloat("trkNormChi2",   inner->normalizedChi2(), true);
+
+    mu_cand.addUserInt("pixelPattern",    bmm::get_pixel_pattern(inner->hitPattern()), true);
+    mu_cand.addUserInt("nPixels",         inner->hitPattern().numberOfValidPixelHits(), true);
+    mu_cand.addUserInt("nValidHits",      inner->hitPattern().numberOfValidTrackerHits(), true);
+    mu_cand.addUserInt("nLostHitsInner",  inner->hitPattern().numberOfLostTrackerHits(reco::HitPattern::MISSING_INNER_HITS), true);
+    mu_cand.addUserInt("nLostHitsOn",     inner->hitPattern().numberOfLostTrackerHits(reco::HitPattern::TRACK_HITS), true);
+    mu_cand.addUserInt("nLostHitsOuter",  inner->hitPattern().numberOfLostTrackerHits(reco::HitPattern::MISSING_OUTER_HITS), true);
+
+    mu_cand.addUserInt("trkLayers",           inner->hitPattern().trackerLayersWithMeasurement(), true);
+    mu_cand.addUserInt("trkLostLayersInner",  inner->hitPattern().trackerLayersWithoutMeasurement(reco::HitPattern::MISSING_INNER_HITS), true);
+    mu_cand.addUserInt("trkLostLayersOn",     inner->hitPattern().trackerLayersWithoutMeasurement(reco::HitPattern::TRACK_HITS), true);
+    mu_cand.addUserInt("trkLostLayersOuter",  inner->hitPattern().trackerLayersWithoutMeasurement(reco::HitPattern::MISSING_OUTER_HITS), true);
+
+    mu_cand.addUserInt("highPurity",   inner->quality(reco::Track::highPurity), true);
+
+  } else {
+    mu_cand.addUserFloat("trkValidFrac",  0, true);
+    mu_cand.addUserFloat("trkNormChi2",   9999., true);
+
+    mu_cand.addUserInt("pixelPattern",    0, true);
+    mu_cand.addUserInt("nPixels",         0, true);
+    mu_cand.addUserInt("nValidHits",      0, true);
+    mu_cand.addUserInt("nLostHitsInner",  0, true);
+    mu_cand.addUserInt("nLostHitsOn",     0, true);
+    mu_cand.addUserInt("nLostHitsOuter",  0, true);
+
+    mu_cand.addUserInt("trkLayers",           0, true);
+    mu_cand.addUserInt("trkLostLayersInner",  0, true);
+    mu_cand.addUserInt("trkLostLayersOn",     0, true);
+    mu_cand.addUserInt("trkLostLayersOuter",  0, true);
+
+    mu_cand.addUserInt("highPurity",   0, true);
+  }
+
+  // reads chamber matches off mu_cand and writes the match user floats back
+  fillMatchInfo(mu_cand, mu_cand);
+  fillSoftMva(mu_cand);
+
+  const std::string scoreName =
+      xgboost_variable_names_.empty() ? std::string("run3muonmva") : xgboost_variable_names_.front();
+  return mu_cand.hasUserFloat(scoreName) ? mu_cand.userFloat(scoreName) : -99.f;
+}
+
 vector<float> MuonMVAID::produce(const std::vector<reco::Muon>& InputMuons) {
+  vector<float> output;
+  output.reserve(InputMuons.size());
+  for (const auto& muon : InputMuons) {
+    pat::Muon mu_cand(muon);
+    output.push_back(evaluate(mu_cand));
+  }
+  return output;
+}
 
-    // Output collection
-    auto muons = std::make_unique<std::vector<pat::Muon>>();
-
-    for ( const auto& muon: InputMuons){
-
-      pat::Muon mu_cand(muon);
-
-      mu_cand.addUserFloat("trkKink",             muon.combinedQuality().trkKink);
-      mu_cand.addUserFloat("glbTrackProbability", muon.combinedQuality().glbTrackProbability);
-      mu_cand.addUserFloat("chi2LocalPosition",   muon.combinedQuality().chi2LocalPosition);
-      mu_cand.addUserFloat("chi2LocalMomentum",   muon.combinedQuality().chi2LocalMomentum);
-      mu_cand.addUserFloat("trkRelChi2",          muon.combinedQuality().trkRelChi2);
-      mu_cand.addUserFloat("staRelChi2",          muon.combinedQuality().staRelChi2);
-      mu_cand.addUserFloat("mvaId",               0.);
-      
-      if (muon.isGlobalMuon()){
-	mu_cand.addUserFloat("glbNormChi2", muon.globalTrack()->normalizedChi2());
-	mu_cand.addUserFloat("staNormChi2", muon.outerTrack()->normalizedChi2());
-	mu_cand.addUserInt( "staValidHits", muon.outerTrack()->hitPattern().muonStationsWithValidHits());
-	mu_cand.addUserInt("chargeProduct", muon.outerTrack()->charge() * muon.innerTrack()->charge());
-      } else {
-	mu_cand.addUserFloat("glbNormChi2", 9999.);
-	mu_cand.addUserFloat("staNormChi2", 9999.);
-	mu_cand.addUserInt( "staValidHits", 0);
-	mu_cand.addUserInt("chargeProduct", 0);
-      }
-      
-      if (muon.isTrackerMuon() or muon.isGlobalMuon()){
-	mu_cand.addUserFloat("trkValidFrac",  muon.innerTrack()->validFraction());
-	mu_cand.addUserFloat("trkNormChi2",   muon.innerTrack()->normalizedChi2());
-	
-	mu_cand.addUserInt("pixelPattern",    bmm::get_pixel_pattern(muon.innerTrack()->hitPattern()));
-	mu_cand.addUserInt("nPixels",         muon.innerTrack()->hitPattern().numberOfValidPixelHits());
-	mu_cand.addUserInt("nValidHits",      muon.innerTrack()->hitPattern().numberOfValidTrackerHits());
-	mu_cand.addUserInt("nLostHitsInner",  muon.innerTrack()->hitPattern().numberOfLostTrackerHits(reco::HitPattern::MISSING_INNER_HITS));
-	mu_cand.addUserInt("nLostHitsOn",     muon.innerTrack()->hitPattern().numberOfLostTrackerHits(reco::HitPattern::TRACK_HITS));
-	mu_cand.addUserInt("nLostHitsOuter",  muon.innerTrack()->hitPattern().numberOfLostTrackerHits(reco::HitPattern::MISSING_OUTER_HITS));
-	
-	mu_cand.addUserInt("trkLayers",           muon.innerTrack()->hitPattern().trackerLayersWithMeasurement());
-	mu_cand.addUserInt("trkLostLayersInner",  muon.innerTrack()->hitPattern().trackerLayersWithoutMeasurement(reco::HitPattern::MISSING_INNER_HITS));
-	mu_cand.addUserInt("trkLostLayersOn",     muon.innerTrack()->hitPattern().trackerLayersWithoutMeasurement(reco::HitPattern::TRACK_HITS));
-	mu_cand.addUserInt("trkLostLayersOuter",  muon.innerTrack()->hitPattern().trackerLayersWithoutMeasurement(reco::HitPattern::MISSING_OUTER_HITS));
-
-	mu_cand.addUserInt("highPurity",   muon.innerTrack()->quality(reco::Track::highPurity));
-
-      } else {
-	mu_cand.addUserFloat("trkValidFrac",  0);
-	mu_cand.addUserFloat("trkNormChi2",   9999.);
-	
-	mu_cand.addUserInt("pixelPattern",    0);
-	mu_cand.addUserInt("nPixels",         0);
-	mu_cand.addUserInt("nValidHits",      0);
-	mu_cand.addUserInt("nLostHitsInner",  0);
-	mu_cand.addUserInt("nLostHitsOn",     0);
-	mu_cand.addUserInt("nLostHitsOuter",  0);
-	
-	mu_cand.addUserInt("trkLayers",           0);
-	mu_cand.addUserInt("trkLostLayersInner",  0);
-	mu_cand.addUserInt("trkLostLayersOn",     0);
-	mu_cand.addUserInt("trkLostLayersOuter",  0);
-
-	mu_cand.addUserInt("highPurity",   0);
-
-      }
-	
-      fillMatchInfo(mu_cand, muon);
-      fillSoftMva(mu_cand);
-
-      muons->push_back(mu_cand);
-    }
-    
-    vector<float> output;
-    for(const auto& mu : *muons)
-      output.push_back(mu.userFloat("run3muonmva"));
-
-    return output;
+vector<float> MuonMVAID::produce(const std::vector<pat::Muon>& InputMuons) {
+  vector<float> output;
+  output.reserve(InputMuons.size());
+  for (const auto& muon : InputMuons) {
+    // Copy, not slice: the embedded tracks have to survive.
+    pat::Muon mu_cand(muon);
+    output.push_back(evaluate(mu_cand));
+  }
+  return output;
 }
 
 const MatchPair&
